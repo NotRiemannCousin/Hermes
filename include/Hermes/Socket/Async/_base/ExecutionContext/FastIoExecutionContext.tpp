@@ -615,20 +615,36 @@ namespace Hermes {
 
         if (m_cancelRequested.load(std::memory_order_seq_cst)) {
             m_stopCb.reset();
-            stdexec::set_stopped(std::move(m_receiver));
+            if (!m_doneClaimed.exchange(true, std::memory_order_seq_cst))
+                stdexec::set_stopped(std::move(m_receiver));
             return;
         }
 
         if (!m_loop->ScheduleTimedOp(&m_status, m_deadline)) {
             m_stopCb.reset();
-            stdexec::set_error(std::move(m_receiver), ConnectionErrorEnum::NoScheduler);
+            if (!m_doneClaimed.exchange(true, std::memory_order_seq_cst))
+                stdexec::set_error(std::move(m_receiver), ConnectionErrorEnum::NoScheduler);
+            return;
+        }
+
+        m_scheduled.store(true, std::memory_order_seq_cst);
+
+        if (m_cancelRequested.load(std::memory_order_seq_cst)) {
+            if (!m_loop->CancelTimedOp(&m_status)
+                && !m_doneClaimed.exchange(true, std::memory_order_seq_cst))
+                stdexec::set_stopped(std::move(m_receiver));
         }
     }
 
     template <class Receiver>
     void FastIoScheduleAfterSender::OperationState<Receiver>::CancelPath() noexcept {
         m_cancelRequested.store(true, std::memory_order_seq_cst);
-        if (!m_loop->CancelTimedOp(&m_status))
+
+        if (!m_scheduled.load(std::memory_order_seq_cst))
+            return;
+
+        if (!m_loop->CancelTimedOp(&m_status)
+            && !m_doneClaimed.exchange(true, std::memory_order_seq_cst))
             stdexec::set_stopped(std::move(m_receiver));
     }
 
@@ -638,6 +654,9 @@ namespace Hermes {
                                                                        [[maybe_unused]] const bool success) {
         auto* self{ static_cast<OperationState*>(context) };
         self->m_stopCb.reset();
+
+        if (self->m_doneClaimed.exchange(true, std::memory_order_seq_cst))
+            return;
 
         const bool cancelled{ self->m_cancelRequested.load(std::memory_order_seq_cst)
                            || stdexec::get_stop_token(stdexec::get_env(self->m_receiver)).stop_requested() };

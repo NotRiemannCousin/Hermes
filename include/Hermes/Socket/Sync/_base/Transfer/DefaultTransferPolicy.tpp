@@ -143,12 +143,22 @@ namespace Hermes {
                 reinterpret_cast<char*>(bufferRecv.data() + total),
                 static_cast<int>(bufferRecv.size() - total), 0) };
             if (received == 0) {
+                nonBlocking.Restore();
                 CloseSocket(std::exchange(socket, macroINVALID_SOCKET));
                 return { total, std::unexpected{ ConnectionErrorEnum::ConnectionClosed } };
             }
 
-            if (received == macroSOCKET_ERROR)
+            if (received == macroSOCKET_ERROR) {
+#ifdef _WIN32
+                const int lastError{ WSAGetLastError() };
+                if (lastError == WSAEWOULDBLOCK || lastError == WSAEINPROGRESS)
+                    continue;
+#else
+                if (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR)
+                    continue;
+#endif
                 return { total, std::unexpected{ ConnectionErrorEnum::ReceiveFailed } };
+            }
             total += received;
 
             if (recvMode == RecvModeEnum::Any) break;
@@ -173,8 +183,17 @@ namespace Hermes {
             const IoCount sent{ send(data.socket,
                 reinterpret_cast<const char*>(bufferSend.data() + total),
                 static_cast<int>(bufferSend.size() - total), MSG_NOSIGNAL) };
-            if (sent == macroSOCKET_ERROR)
+            if (sent == macroSOCKET_ERROR) {
+#ifdef _WIN32
+                const int lastError{ WSAGetLastError() };
+                if (lastError == WSAEWOULDBLOCK || lastError == WSAEINPROGRESS)
+                    continue;
+#else
+                if (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR)
+                    continue;
+#endif
                 return { total, std::unexpected{ ConnectionErrorEnum::SendFailed } };
+            }
             total += sent;
         }
         return { total, {} };

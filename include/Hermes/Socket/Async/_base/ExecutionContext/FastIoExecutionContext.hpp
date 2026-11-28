@@ -171,6 +171,8 @@ namespace Hermes {
             TransferOperStatus m_status{};
             DeadlineTimepoint m_deadline{};
             std::atomic<bool> m_cancelRequested{ false };
+            std::atomic<bool> m_scheduled{ false };
+            std::atomic<bool> m_doneClaimed{ false };
             std::optional<StopCallback> m_stopCb{};
 
             OperationState(const FastIoLoop* loop, std::chrono::steady_clock::duration duration, Receiver r);

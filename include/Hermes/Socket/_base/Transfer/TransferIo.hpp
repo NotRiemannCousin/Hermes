@@ -36,8 +36,9 @@ namespace Hermes::details_ {
 #endif
         }
 
-        ~ScopedNonBlocking() {
+        void Restore() noexcept {
             if (!m_active) return;
+            m_active = false;
 
 #ifdef _WIN32
             u_long mode{ 0 };
@@ -45,6 +46,10 @@ namespace Hermes::details_ {
 #else
             fcntl(m_socket, F_SETFL, m_flags);
 #endif
+        }
+
+        ~ScopedNonBlocking() {
+            Restore();
         }
 
         ScopedNonBlocking(const ScopedNonBlocking&) = delete;
