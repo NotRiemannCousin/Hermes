@@ -108,9 +108,9 @@ endif()
 if(HERMES_ENABLE_ASYNC)
     CPMFindPackage(
             NAME stdexec
-            VERSION 0.10.0
+            VERSION 0.11.0
             GITHUB_REPOSITORY NVIDIA/stdexec
-            GIT_TAG nvhpc-26.05
+            GIT_TAG v0.11.0
             OPTIONS "STDEXEC_BUILD_EXAMPLES OFF" "STDEXEC_INSTALL ${HERMES_INSTALL}"
             FIND_PACKAGE_ARGUMENTS "CONFIG"
     )
